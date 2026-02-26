@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Яблоки ↔ Мандаринки</title>
+  <style>
+    :root { --cell: 92px; --gap: 14px; }
+    body{
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      display:flex; min-height:100vh; margin:0; align-items:center; justify-content:center;
+      background:#f6f7fb; color:#111;
+    }
+    .wrap{ width:min(820px, 96vw); }
+    h1{ font-size:20px; margin:0 0 10px; }
+    .hint{ margin:0 0 18px; color:#444; line-height:1.35; }
+    .board{
+      display:flex; gap:var(--gap); align-items:center; justify-content:center;
+      padding:18px; border-radius:16px; background:white; box-shadow:0 8px 30px rgba(0,0,0,.08);
+      user-select:none;
+    }
+    .cell{
+      width:var(--cell); height:var(--cell);
+      border-radius:14px;
+      background: #7b4cf1; /* фиолетовая дорожка */
+      position:relative;
+      display:flex; align-items:center; justify-content:center;
+      cursor:pointer;
+      transition: transform .08s ease;
+    }
+    .cell:active{ transform: scale(.98); }
+    .cell.empty{
+      background: #efeaff;
+      outline: 3px dashed rgba(123, 76, 241, .35);
+      outline-offset: -8px;
+      cursor: default;
+    }
+    .fruit{
+      width:72px; height:72px; border-radius:50%;
+      display:flex; align-items:center; justify-content:center;
+      font-size:40px;
+      filter: drop-shadow(0 6px 10px rgba(0,0,0,.18));
+    }
+    .apple{
+      background: radial-gradient(circle at 30% 30%, #c8ff9a 0 35%, #4fbf3d 60%, #2f8f27 100%);
+    }
+    .orange{
+      background: radial-gradient(circle at 30% 30%, #ffe2a3 0 35%, #ff9e2c 60%, #f06b00 100%);
+    }
+    .topbar{
+      display:flex; gap:10px; align-items:center; justify-content:space-between;
+      margin: 0 0 12px;
+      flex-wrap: wrap;
+    }
+    .btns{ display:flex; gap:10px; align-items:center; }
+    button{
+      border:0; border-radius:12px; padding:10px 14px;
+      background:#111; color:#fff; cursor:pointer;
+      font-weight:600;
+    }
+    button.secondary{ background:#e9e9ef; color:#111; }
+    .stat{
+      padding:10px 14px; border-radius:12px; background:#e9e9ef;
+      font-weight:600;
+    }
+    .msg{ margin:12px 0 0; font-weight:700; }
+    .ok{ color:#0a7a2e; }
+    .bad{ color:#b00020; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div>
+        <h1>Поменяй местами яблоки и мандаринки</h1>
+        <p class="hint">
+          Кликни по фрукту, чтобы переместить его в пустую клетку:
+          <b>на 1 клетку</b> (сдвиг) или <b>на 2 клетки</b> (прыжок через один фрукт).
+        </p>
+      </div>
+      <div class="btns">
+        <div class="stat">Ходы: <span id="moves">0</span></div>
+        <button class="secondary" id="reset">Сброс</button>
+      </div>
+    </div>
+
+    <div class="board" id="board" aria-label="Игровое поле"></div>
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <script>
+    // 0..6: A A A _ O O O
+    // A = apple, O = orange, _ = empty
+    const START = ["A","A","A","_","O","O","O"];
+    const GOAL  = ["O","O","O","_","A","A","A"];
+
+    let state = [...START];
+    let moves = 0;
+
+    const board = document.getElementById("board");
+    const movesEl = document.getElementById("moves");
+    const msgEl = document.getElementById("msg");
+    const resetBtn = document.getElementById("reset");
+
+    function render() {
+      board.innerHTML = "";
+      state.forEach((v, i) => {
+        const cell = document.createElement("div");
+        cell.className = "cell" + (v === "_" ? " empty" : "");
+        cell.dataset.idx = String(i);
+
+        if (v !== "_") {
+          const fruit = document.createElement("div");
+          fruit.className = "fruit " + (v === "A" ? "apple" : "orange");
+          fruit.textContent = v === "A" ? "🍏" : "🍊";
+          cell.appendChild(fruit);
+          cell.title = "Нажми, чтобы сделать ход";
+        } else {
+          cell.title = "Пусто";
+        }
+
+        board.appendChild(cell);
+      });
+
+      movesEl.textContent = String(moves);
+
+      if (isWin()) {
+        msgEl.textContent = `Победа! Ты справился за ${moves} ход(ов).`;
+        msgEl.className = "msg ok";
+      } else {
+        msgEl.textContent = "";
+        msgEl.className = "msg";
+      }
+    }
+
+    function emptyIndex() {
+      return state.indexOf("_");
+    }
+
+    // Можно ходить в пустую клетку на расстояние 1 или 2
+    function canMove(fromIdx) {
+      if (state[fromIdx] === "_") return false;
+      const e = emptyIndex();
+      const d = Math.abs(fromIdx - e);
+      return d === 1 || d === 2;
+    }
+
+    function move(fromIdx) {
+      if (!canMove(fromIdx) || isWin()) return;
+      const e = emptyIndex();
+      [state[fromIdx], state[e]] = [state[e], state[fromIdx]];
+      moves++;
+      render();
+    }
+
+    function isWin() {
+      return state.every((v, i) => v === GOAL[i]);
+    }
+
+    board.addEventListener("click", (e) => {
+      const cell = e.target.closest(".cell");
+      if (!cell) return;
+      const idx = Number(cell.dataset.idx);
+      move(idx);
+    });
+
+    resetBtn.addEventListener("click", () => {
+      state = [...START];
+      moves = 0;
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
